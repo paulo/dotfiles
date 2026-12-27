@@ -37,10 +37,14 @@ The prefix is the backtick. Most bindings also work without it, using Alt:
 | `Alt-H/J/K/L` | Resize the pane |
 | `Alt-n` | Go to the next Claude session that needs me, or else one that finished |
 | `Alt-s` | List every session, with a preview |
+| `Alt-x` | Close the pane, and the tab if it's the last one |
+| `Alt-q` | Close the tab |
 
 The `Cmd` ones come from the Kitty config.
 
 Each tab shows the title of its Claude session and what it's doing: `◆` needs me, `●` working, `✓` finished, `○` idle. The [hooks](ai/.claude/settings.json) in the `ai` package report it to a [script](tmux/.config/tmux/claude-sessions) in the `tmux` package, so install both.
+
+Closing a pane or tab where Claude is running asks for confirmation first.
 
 ## Installation
 
