@@ -18,7 +18,7 @@ The aim is for the workspace to be simple enough that's not full of clutter but 
 
 - Terminal: [Kitty](https://sw.kovidgoyal.net/kitty/) + [Tmux](https://github.com/tmux/tmux)
     - Theme: [Nord](https://github.com/arcticicestudio/nord)
-    - Shell: [Zsh](https://wiki.archlinux.org/index.php/zsh) + [Zgen](https://github.com/tarjoilija/zgen)
+    - Shell: [Zsh](https://wiki.archlinux.org/index.php/zsh) + [Zinit](https://github.com/zdharma-continuum/zinit)
     - Font: [Source Code Pro for Powerline](https://github.com/powerline/fonts/tree/master/SourceCodePro)
 - Editor: [Nvim](https://neovim.io/)
 
@@ -75,3 +75,4 @@ _Note:_ `brew bundle -h` for further info.
 - [ ] Sublime Text config
 - [ ] Improve where files are localed (symlinked into). Most of the files are sourced according to a root env var anyway, so maybe we can come up with some kind of organization.
 - [ ] Document the choices for shell optimisation
+- [ ] Migrate from asdf, pyenv and nvm to [mise](https://mise.jdx.dev/)

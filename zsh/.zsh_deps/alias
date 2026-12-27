@@ -52,7 +52,7 @@ alias gfind='fzf'
 alias v="$EDITOR"
 
 # Sublime
-alias s='subl'
+alias s='open -a "Sublime Text"'
 
 # Clean logs to speed up terminal boot
 alias cleanlogs='sudo rm /private/var/log/asl/*.asl'

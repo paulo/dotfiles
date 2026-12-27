@@ -13,6 +13,12 @@ export ZSH_DEPS_HOME=$HOME/.zsh_deps
 # Base exports
 . $ZSH_DEPS_HOME/base_exports
 
+#if not inside a tmux session, and if no session is started, start a new session
+# Runs early so the outer shell does not load everything before tmux opens (needs PATH from base_exports)
+if which tmux >/dev/null 2>&1; then
+  test -z "$TMUX" && (tmux attach -t default || tmux new -s default)
+fi
+
 # Asdf version manager
 . $ZSH_DEPS_HOME/asdf
 
@@ -49,11 +55,6 @@ eval "$(zoxide init zsh)"
 
 # Init atuin
 eval "$(atuin init zsh --disable-up-arrow)"
-
-#if not inside a tmux session, and if no session is started, start a new session
-if which tmux >/dev/null 2>&1; then
-  test -z "$TMUX" && (tmux attach -t default || tmux new -s default)
-fi
 
 # Hook direnv silently so it reads .envrc on directory change - https://direnv.net/
 eval "$(direnv hook zsh)" 2>&1
