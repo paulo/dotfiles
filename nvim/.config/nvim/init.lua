@@ -1,6 +1,6 @@
 -- Autoinstall vim-plug if not already installed
 if vim.fn.empty(vim.fn.glob('~/.config/nvim/autoload/plug.vim')) > 0 then
-    vim.fn.system({'curl', '-fLo', '~/.config/nvim/autoload/plug.vim', '--create-dirs', 'https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'})
+    vim.fn.system({'curl', '-fLo', vim.fn.expand('~/.config/nvim/autoload/plug.vim'), '--create-dirs', 'https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim'})
     vim.cmd('autocmd VimEnter * PlugInstall')
 end
 
@@ -35,7 +35,6 @@ Plug 'onsails/diaglist.nvim' -- see diagnostics on quickfix list
 -- Code display
 -- Plug 'luochen1990/rainbow' -- Various colors for brackets and parentises.
 Plug 'Yggdroot/indentLine' -- Indentation lines.
-Plug 'Chiel92/vim-autoformat'
 Plug 'ConradIrwin/vim-bracketed-paste' -- Avoid indenting when pasting
 Plug 'tpope/vim-sleuth' -- Automatically set idententation and tabs on buffers
 Plug 'pboettch/vim-cmake-syntax' -- Cmake syntax highlighting
@@ -130,15 +129,8 @@ if not vim.g.os then
     end
 end
 
--- Python host configuration by OS
-if vim.g.os == "Darwin" then
-    vim.g.python3_host_prog = '/Users/paulo/.pyenv/versions/neovim3/bin/python3'
-elseif vim.g.os == "Linux" then
-    -- vim.g.python_host_prog = '/home/paulo/.pyenv/versions/2.7.18/envs/neovim2/bin/python'
-    vim.g.python3_host_prog = '/home/paulo/.pyenv/versions/3.8.5/envs/neovim3/bin/python3'
-elseif vim.g.os == "Windows" then
-    -- not supported
-end
+-- No plugin needs the python provider
+vim.g.loaded_python3_provider = 0
 
 require('base')
 require('theme')

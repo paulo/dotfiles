@@ -58,5 +58,8 @@
 [includeIf "hasconfig:remote.*.url:git@github.com:netlify/**"]
   path = /Users/paulo/.config/git/config-work
 
+[includeIf "hasconfig:remote.*.url:ssh://git@github.com/netlify/**"]
+  path = /Users/paulo/.config/git/config-work
+
 [includeIf "hasconfig:remote.*.url:https://github.com/netlify/**"]
   path = /Users/paulo/.config/git/config-work

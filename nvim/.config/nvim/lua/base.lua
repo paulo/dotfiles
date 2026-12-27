@@ -17,9 +17,6 @@ vim.opt.smarttab = true -- Smart tab handling for indenting
 -- From https://eduncan911.com/software/fix-slow-scrolling-in-vim-and-neovim.html
 vim.opt.lazyredraw = true
 
--- Code format
-vim.api.nvim_set_keymap('n', '<F2>', ':Autoformat<CR>', { silent = true })
-
 -- Set options for specific filetypes
 vim.cmd('autocmd Filetype html setlocal ts=2 sts=2 sw=2')
 vim.cmd('autocmd Filetype ruby setlocal ts=2 sts=2 sw=2')
