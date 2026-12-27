@@ -23,36 +23,41 @@ vim.lsp.config('gopls', {
 })
 
 vim.lsp.config('solargraph', {})
-vim.lsp.config('pyright', {})
 vim.lsp.config('bashls', {})
 vim.lsp.config('clangd', {})
 
 -- JS/TS/CSS/etc, requires npm install [-g] @biomejs/biome
 -- Maybe use instead of neoformat + ESLint + Prettier in the future
--- TypeScript, requires `npm i -g typescript-language-server`
+-- TypeScript, requires `npm i -g typescript-language-server typescript`
+-- It needs node 22+, and nvm can put an older one first in the PATH
+local brew_bin = '/opt/homebrew/bin/'
+local ts_cmd = { 'typescript-language-server', '--stdio' }
+if vim.fn.executable(brew_bin .. ts_cmd[1]) == 1 then
+  ts_cmd = { brew_bin .. 'node', brew_bin .. ts_cmd[1], '--stdio' }
+end
 vim.lsp.config('ts_ls', {
   filetypes = { "typescript", "typescriptreact", "typescript.tsx" },
-  cmd = { "typescript-language-server", "--stdio" }
+  cmd = ts_cmd,
 })
 
 -- Linting engine for JavaScript / Typescript, requires `npm i -g vscode-langservers-extracted`
 -- Try `mfussenegger/nvim-lint` instead if it doesn't work
+local eslint_on_attach = vim.lsp.config.eslint.on_attach
 vim.lsp.config('eslint', {
   on_attach = function(client, bufnr)
+    eslint_on_attach(client, bufnr)
     vim.api.nvim_create_autocmd("BufWritePre", {
       buffer = bufnr,
-      command = "EslintFixAll",
+      command = "LspEslintFixAll",
     })
   end,
 })
 
 -- HTML/CSS/JSON, requires npm i -g vscode-langservers-extracted
 vim.lsp.config('html', {})
--- Requires npm i -g @olrtg/emmet-language-server
-vim.lsp.config('emmet_language_server', {})
 
 -- Enable LSPs
-vim.lsp.enable({'gopls', 'solargraph', 'pyright', 'bashls', 'clangd', 'ts_ls', 'eslint', 'html', 'emmet_language_server'})
+vim.lsp.enable({'gopls', 'solargraph', 'bashls', 'clangd', 'ts_ls', 'eslint', 'html'})
 
 -- This will show the popup menu even if there's only one match (menuone),
 -- prevent automatic selection (noselect) and prevent automatic text injection
