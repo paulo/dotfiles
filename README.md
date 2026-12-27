@@ -58,12 +58,6 @@ Non-stowable packages are suffixed with `*-config`.
 
 _Note:_ `brew bundle -h` for further info.
 
-### Using npm
-
-**Get all user-installed packages into a file**
-
-`npm list -g --depth=0 > npm-packages`
-
 ### Plugging nvim
 
 - Open nvim after stowing the package and call `PlugInstall` (and `PlugClean` first if necessary).

@@ -36,8 +36,6 @@
 #   password <gitlab_token>
 [init]
 	defaultBranch = main
-[credential]
-	helper = store
 
 [core]
 	excludesfile = ~/.gitignore_global
