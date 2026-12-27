@@ -40,10 +40,9 @@ typeset -gA ZSH_HIGHLIGHT_STYLES
 export ZSH_HIGHLIGHT_STYLES[precommand]=none
 export ZSH_HIGHLIGHT_STYLES[path]=none
 
-# Init pyenv and virtual-env
+# Init pyenv
 # TODO: Init by env var
 eval "$(pyenv init - --no-rehash)"
-eval "$(pyenv virtualenv-init -)"
 
 # Init zoxide (https://github.com/ajeetdsouza/zoxide)
 eval "$(zoxide init zsh)"
@@ -75,15 +74,15 @@ lazy_load_nvm() {
 
 npm() {
   lazy_load_nvm
-  npm $@
+  npm "$@"
 }
 
 node() {
   lazy_load_nvm
-  node $@
+  node "$@"
 }
 
 nvm() {
   lazy_load_nvm
-  nvm $@
+  nvm "$@"
 }

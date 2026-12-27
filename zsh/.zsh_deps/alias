@@ -58,5 +58,4 @@ alias s='subl'
 alias cleanlogs='sudo rm /private/var/log/asl/*.asl'
 
 # Git
-alias gbpurge='git branch --merged | grep -Ev "(\*|master|develop|staging)" | xargs -n 1 git branch -d'
 alias gbo='git branch --sort=-committerdate' # Show branches ordered by date

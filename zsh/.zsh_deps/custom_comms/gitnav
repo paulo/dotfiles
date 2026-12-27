@@ -32,7 +32,6 @@ gitnav() {
 
 # gitnavall doesn't exclude any repo from the search
 gitnavall() {
-    valid
     repo=$(_github_get_project_urls | fzf)
     if [[ -z "$repo" ]];
     then
@@ -61,7 +60,7 @@ gitcd() {
     fi
 
     local_path="${WORKSPACE_PATH}/${repo}"
-    repo_with_domain="${host_prefix}${repo}"
+    repo_with_domain="${github_host_prefix}${repo}"
 
     if [[ -d "$local_path" ]]; then
         echo "Navigated to already existing \n $repo \n Don't forget to fetch updates" | format_cowsay_lolcat
