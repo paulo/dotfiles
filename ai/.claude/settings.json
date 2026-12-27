@@ -63,7 +63,13 @@
     "deny": [
       "Bash(rm -rf *)",
       "Bash(rm -r *)",
+      "Bash(rm -fr *)",
+      "Bash(rm -R*)",
+      "Bash(rm -f -r*)",
       "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
       "Bash(git reset --hard*)",
       "Bash(git clean -f*)",
       "Bash(git checkout -- *)",
