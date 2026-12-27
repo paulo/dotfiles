@@ -6,67 +6,62 @@ My dotfiles, based on the 3 things I value the most when working on the terminal
 - Accessibility
 - Performance
 
-These are not setup to cover everyone's needs. In fact, they relate to my current work and change every other week.
+These are not set up to cover everyone's needs. In fact, they relate to my current work and change every other week.
 
 If you like what you see and plan on using it, please first take a look at the settings themselves, since you'll be using them at your own risk.
 
 ## Overview
 
-The aim is for the workspace to be simple enough that's not full of clutter but still shows everything needed at any given time.
+The aim is for the workspace to be simple enough that it's not full of clutter but still shows everything needed at any given time.
 
 ![overview](img/overview.png)
 
 - Terminal: [Kitty](https://sw.kovidgoyal.net/kitty/) + [Tmux](https://github.com/tmux/tmux)
-    - Theme: [Nord](https://github.com/arcticicestudio/nord)
-    - Shell: [Zsh](https://wiki.archlinux.org/index.php/zsh) + [Zinit](https://github.com/zdharma-continuum/zinit)
+    - Theme: based on [Nord](https://github.com/nordtheme/nord)
+    - Shell: [Zsh](https://www.zsh.org/) + [Zinit](https://github.com/zdharma-continuum/zinit), with the [Pure](https://github.com/sindresorhus/pure) prompt
     - Font: [Source Code Pro for Powerline](https://github.com/powerline/fonts/tree/master/SourceCodePro)
-- Editor: [Nvim](https://neovim.io/)
+- Editor: [Nvim](https://neovim.io/) ([my notes and bindings](doc/nvim/README.md)), and [Zed](https://zed.dev/) with similar settings
+- AI: [Claude Code](https://claude.com/claude-code), with its sessions tracked in the tmux tabs
+- macOS: [Better Touch Tool](https://folivora.ai/), to move around the OS in the same manner I move around the terminal and text editor
 
-### Editing (todo)
+### Tmux
 
-### Accesibility (todo)
+The prefix is the backtick. Most bindings also work without it, using Alt:
 
-- [Better Touch Tool](https://folivora.ai/): When working on my macbook Pro I felt some accessibility issues which MacOS does not easily allow to configure. I use BTT to standardize how I move around the OS, so I can move on the same manner I move around the terminal and text editor.
+| Keys | Action |
+|---|---|
+| `Alt-t` or `Cmd-t` | New tab |
+| `Alt-1`..`9` or `Cmd-1`..`9` | Go to a tab |
+| `Alt-\|` and `Alt--` | Split the pane |
+| `Alt-h/j/k/l` | Move between panes |
+| `Alt-H/J/K/L` | Resize the pane |
+| `Alt-n` | Go to the next Claude session that needs me, or else one that finished |
+| `Alt-s` | List every session, with a preview |
 
-### Performance (todo)
+The `Cmd` ones come from the Kitty config.
 
-### Other (todo)
+Each tab shows the title of its Claude session and what it's doing: `◆` needs me, `●` working, `✓` finished, `○` idle. The [hooks](ai/.claude/settings.json) in the `ai` package report it to a [script](tmux/.config/tmux/claude-sessions) in the `tmux` package, so install both.
 
 ## Installation
 
-Currently using [Gnu Stow](https://www.gnu.org/software/stow/) to manage the files, inspired by [Brandon Invergo's post](http://brandon.invergo.net/news/2012-05-26-using-gnu-stow-to-manage-your-dotfiles.html).
+### Packages
 
-**Using stow with home as the target dir**
+[Homebrew](https://brew.sh/) installs the tools:
 
-`stow -t ~/ [package-name]` to install package
+```sh
+brew bundle --file brew-config/Brewfile
+```
 
-`stow -D -t ~/ [package-name]` to remove package symlinks
+### Dotfiles
 
-`stow -R -t ~/ [package-name]` to restow/refresh package symlinks
+[GNU Stow](https://www.gnu.org/software/stow/) manages the files, inspired by [Brandon Invergo's post](http://brandon.invergo.net/news/2012-05-26-using-gnu-stow-to-manage-your-dotfiles.html). Each directory is a package that gets symlinked into the home directory, except for `doc`, `img` and the ones that end in `-config`.
 
-Non-stowable packages are suffixed with `*-config`.
+```sh
+stow -t ~/ ai gh git kitty nvim tmux zed zsh  # Install
+stow -D -t ~/ nvim                            # Remove
+stow -R -t ~/ nvim                            # Refresh
+```
 
-### Using brew
+Zinit and the nvim plugins install themselves the first time zsh and nvim open.
 
-**Create Brewfile in the current directory**
-
-`brew bundle dump`
-
-**Install everything from the Brewfile**
-
-`brew bundle`
-
-_Note:_ `brew bundle -h` for further info.
-
-### Plugging nvim
-
-- Open nvim after stowing the package and call `PlugInstall` (and `PlugClean` first if necessary).
-
-## Todo
-
-- [ ] Finish README
-- [ ] Install scripts + Makefile
-- [ ] Sublime Text config
-- [ ] Improve where files are localed (symlinked into). Most of the files are sourced according to a root env var anyway, so maybe we can come up with some kind of organization.
-- [ ] Document the choices for shell optimisation
-- [ ] Migrate from asdf, pyenv and nvm to [mise](https://mise.jdx.dev/)
+Work settings and secrets go in `~/.zsh_deps/private/work` and `~/.zsh_deps/private/secrets`, which git ignores.
