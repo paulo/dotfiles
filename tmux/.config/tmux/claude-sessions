@@ -1,0 +1,164 @@
+#!/bin/bash
+#
+# Tracks what each Claude Code session is doing, for the tmux status bar.
+#
+#   hook   called by the Claude Code hooks (~/.claude/settings.json), JSON on stdin
+#   seen   mark finished sessions in a window as seen (tmux hook)
+#   sync   clear prompts that were already answered (status bar)
+#   next   jump to the next session that needs you, or else one that finished
+#   pick   popup with every pane in every session
+#
+# The state lives in pane options, so it goes away with the pane:
+#   @claude_state  needs | working | done | idle
+#   @claude_since  when it entered that state (epoch)
+#   @claude_agent  which agent asked, since subagents run while a prompt is open
+#   @claude_pid    the session that owns the pane
+
+TAB=$'\t'
+SESSIONS_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
+
+set_state() { # pane state [agent]
+  tmux set -p -t "$1" @claude_state "$2" \; \
+    set -p -t "$1" @claude_since "$(date +%s)" \; \
+    set -p -t "$1" @claude_agent "${3:-main}"
+}
+
+# Claude started by another Claude inherits TMUX_PANE but has no terminal
+owns_pane() { # current owner
+  [ -z "$CLAUDE_PID" ] || [ "$CLAUDE_PID" = "$1" ] && return 0
+  [[ "$(ps -o tty= -p "$CLAUDE_PID")" == *[0-9]* ]] || return 1
+  tmux set -p -t "$TMUX_PANE" @claude_pid "$CLAUDE_PID"
+}
+
+hook() {
+  local input head event tool agent state owner asked_by visible new
+  input=$(cat)
+  [ -n "$TMUX_PANE" ] || return 0
+
+  # Matched by hand because this runs on every tool call and jq is slow to start.
+  # Only the start is searched: tool output comes later and could hold anything.
+  head=${input:0:4000}
+  [[ $head =~ \"hook_event_name\":\ *\"([A-Za-z]+)\" ]] && event=${BASH_REMATCH[1]}
+  [[ $head =~ \"tool_name\":\ *\"([^\"]+)\" ]] && tool=${BASH_REMATCH[1]}
+  [[ $head =~ \"agent_id\":\ *\"([^\"]+)\" ]] && agent=${BASH_REMATCH[1]}
+  agent=${agent:-main}
+
+  IFS='|' read -r state owner asked_by visible < <(tmux display -p -t "$TMUX_PANE" \
+    '#{@claude_state}|#{@claude_pid}|#{@claude_agent}|#{&&:#{window_active},#{session_attached}}')
+  owns_pane "$owner" || return 0
+
+  case "$event" in
+    SessionStart)
+      # Compacting happens in the middle of a turn
+      [[ $head =~ \"source\":\ *\"compact\" ]] && return 0
+      new=idle ;;
+    UserPromptSubmit)
+      new=working ;;
+    PermissionRequest | Notification)
+      if [[ $head =~ \"notification_type\":\ *\"idle_prompt\" ]]; then
+        [ "$state" = working ] || [ "$state" = needs ] || return 0
+        new=idle
+      else
+        new=needs
+      fi ;;
+    PreToolUse | PostToolUse | PostToolUseFailure)
+      if [ "$event" = PreToolUse ] && [[ $tool == AskUserQuestion || $tool == ExitPlanMode ]]; then
+        new=needs
+      elif [ "$state" = needs ] && [ "$asked_by" != "$agent" ]; then
+        return 0
+      else
+        new=working
+      fi ;;
+    Stop | StopFailure)
+      # Background agents wake the session up again when they finish
+      if [[ $input =~ \"type\":\ *\"(subagent|workflow)\" ]]; then
+        new=working
+      elif [ "$visible" = 1 ]; then
+        new=idle
+      else
+        new=done
+      fi ;;
+    Interrupt)
+      new=idle ;;
+    SessionEnd)
+      tmux set -pu -t "$TMUX_PANE" @claude_state \; set -pu -t "$TMUX_PANE" @claude_since \; \
+        set -pu -t "$TMUX_PANE" @claude_agent \; set -pu -t "$TMUX_PANE" @claude_pid
+      return 0 ;;
+    *) return 0 ;;
+  esac
+
+  [ "$new" = "$state" ] || set_state "$TMUX_PANE" "$new" "$agent"
+}
+
+seen() { # window
+  local pane state
+  tmux list-panes -t "$1" -F '#{pane_id} #{@claude_state}' | while read -r pane state; do
+    [ "$state" = done ] && set_state "$pane" idle
+  done
+}
+
+# No hook runs when a prompt is approved, only when the tool finishes
+sync() {
+  local pane pid
+  tmux list-panes -a -f '#{==:#{@claude_state},needs}' -F '#{pane_id} #{@claude_pid}' |
+    while read -r pane pid; do
+      [ -n "$pid" ] && grep -q '"status": *"busy"' "$SESSIONS_DIR/$pid.json" 2>/dev/null &&
+        set_state "$pane" working
+    done
+}
+
+next() {
+  local current=$1 state panes target
+  for state in needs done; do
+    panes=$(tmux list-panes -a -f "#{==:#{@claude_state},$state}" -F '#{@claude_since} #{pane_id}' |
+      sort -n | cut -d' ' -f2)
+    # The one after the current pane, wrapping around
+    target=$(awk -v current="$current" '
+      $0 == current { found = 1; next }
+      found { print; exit }' <<<"$panes")
+    [ -n "$target" ] || target=$(grep -vxF -- "$current" <<<"$panes" | head -1)
+    [ -n "$target" ] && { tmux switch-client -t "$target"; return; }
+  done
+  tmux display-message "No other session needs you"
+}
+
+list() {
+  tmux list-panes -a -F "#{pane_id}$TAB#{@claude_state}$TAB#{@claude_since}$TAB#{E:@is_claude}$TAB#{session_name}:#{window_index}$TAB#{E:@folder}$TAB#{E:@title}" |
+    awk -F"$TAB" -v OFS="$TAB" -v now="$(date +%s)" '
+      function ago(t,  s) {
+        if (t == "") return ""
+        s = now - t
+        return s < 60 ? "now" : s < 3600 ? int(s / 60) "m" : s < 86400 ? int(s / 3600) "h" : int(s / 86400) "d"
+      }
+      BEGIN {
+        split("needs working done idle shell", order, " ")
+        for (i in order) rank[order[i]] = i
+        look["needs"] = "\033[1;38;2;235;203;139m◆ needs you"
+        look["working"] = "\033[38;2;115;206;244m● working  "
+        look["done"] = "\033[38;2;163;190;140m✓ finished "
+        look["idle"] = "\033[38;2;129;138;155m○ idle     "
+        look["shell"] = "\033[38;2;129;138;155m  shell    "
+      }
+      {
+        state = $4 != 1 ? "shell" : $2 == "" ? "idle" : $2
+        printf "%d\t%s\t%s\t%s \033[38;2;129;138;155m%4s\033[0m  %s  \033[38;2;129;138;155m%s · %s\033[0m\n",
+          rank[state], $3, $1, look[state], ago($3), $7, $6, $5
+      }' | sort -t"$TAB" -k1,1n -k2,2n | cut -f3-
+}
+
+pick() {
+  local target
+  # fzf exits with 2 on errors, which would close the popup before they can be read
+  target=$(list | fzf --ansi --delimiter "$TAB" --with-nth 2 --height 100% --layout reverse \
+    --info hidden --prompt '  ' --pointer '▌' --no-scrollbar \
+    --color 'bg+:#3b4252,fg+:#eceff4,hl:#73cef4,hl+:#73cef4,pointer:#73cef4,prompt:#73cef4,border:#4c566a,gutter:-1' \
+    --preview 'tmux capture-pane -ep -t {1}' --preview-window 'down,60%,follow,border-top') || { [ $? = 2 ] && read -rsn1; return 0; }
+  tmux switch-client -t "${target%%"$TAB"*}"
+}
+
+case "$1" in
+  hook | seen | sync | next | pick | list) "$@" ;;
+  *) echo "usage: ${0##*/} hook|seen|sync|next|pick" >&2; exit 2 ;;
+esac
+# A failing hook would show up as an error in Claude
+exit 0
