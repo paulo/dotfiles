@@ -123,7 +123,7 @@ next() {
 }
 
 list() {
-  tmux list-panes -a -F "#{pane_id}$TAB#{@claude_state}$TAB#{@claude_since}$TAB#{E:@is_claude}$TAB#{session_name}:#{window_index}$TAB#{E:@folder}$TAB#{E:@title}" |
+  tmux list-panes -a -F "#{pane_id}$TAB#{@claude_state}$TAB#{@claude_since}$TAB#{E:@is_claude}$TAB#{session_name}$TAB#{E:@folder}$TAB#{E:@title}$TAB#{window_index}" |
     awk -F"$TAB" -v OFS="$TAB" -v now="$(date +%s)" '
       function ago(t,  s) {
         if (t == "") return ""
@@ -141,18 +141,22 @@ list() {
       }
       {
         state = $4 != 1 ? "shell" : $2 == "" ? "idle" : $2
-        printf "%d\t%s\t%s\t%s \033[38;2;129;138;155m%4s\033[0m  %s  \033[38;2;129;138;155m%s · %s\033[0m\n",
-          rank[state], $3, $1, look[state], ago($3), $7, $6, $5
+        printf "%d\t%s\t%s\t\033[38;2;115;206;244m%2d\033[0m  %s \033[38;2;129;138;155m%4s\033[0m  %s  \033[38;2;129;138;155m%s · %s\033[0m\n",
+          rank[state], $3, $1, $8, look[state], ago($3), $7, $6, $5
       }' | sort -t"$TAB" -k1,1n -k2,2n | cut -f3-
 }
 
 pick() {
-  local target
+  local rows row target
+  rows=$(list)
+  # Start on the pane the popup was opened from
+  row=$(cut -f1 <<<"$rows" | grep -nxF -- "$(tmux display -p '#{pane_id}')" | cut -d: -f1)
   # fzf exits with 2 on errors, which would close the popup before they can be read
-  target=$(list | fzf --ansi --delimiter "$TAB" --with-nth 2 --height 100% --layout reverse \
+  target=$(fzf --ansi --delimiter "$TAB" --with-nth 2 --height 100% --layout reverse \
     --info hidden --prompt '  ' --pointer '▌' --no-scrollbar \
     --color 'bg+:#3b4252,fg+:#eceff4,hl:#73cef4,hl+:#73cef4,pointer:#73cef4,prompt:#73cef4,border:#4c566a,gutter:-1' \
-    --preview 'tmux capture-pane -ep -t {1}' --preview-window 'down,60%,follow,border-top') || { [ $? = 2 ] && read -rsn1; return 0; }
+    --preview 'tmux capture-pane -ep -t {1}' --preview-window 'down,60%,follow,border-top' \
+    --bind "load:pos(${row:-1}),change:first" <<<"$rows") || { [ $? = 2 ] && read -rsn1; return 0; }
   tmux switch-client -t "${target%%"$TAB"*}"
 }
 
