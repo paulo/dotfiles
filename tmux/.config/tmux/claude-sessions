@@ -7,6 +7,7 @@
 #   sync   clear prompts that were already answered (status bar)
 #   next   jump to the next session that needs you, or else one that finished
 #   pick   popup with every pane in every session
+#   resume popup with every past session, from any folder
 #
 # The state lives in pane options, so it goes away with the pane:
 #   @claude_state  needs | working | done | idle
@@ -16,6 +17,11 @@
 
 TAB=$'\t'
 SESSIONS_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
+PROJECTS_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
+
+FZF_STYLE=(--ansi --delimiter "$TAB" --height 100% --layout reverse
+  --info hidden --prompt '  ' --pointer '▌' --no-scrollbar
+  --color 'bg+:#3b4252,fg+:#eceff4,hl:#73cef4,hl+:#73cef4,pointer:#73cef4,prompt:#73cef4,border:#4c566a,gutter:-1')
 
 set_state() { # pane state [agent]
   tmux set -p -t "$1" @claude_state "$2" \; \
@@ -152,17 +158,102 @@ pick() {
   # Start on the pane the popup was opened from
   row=$(cut -f1 <<<"$rows" | grep -nxF -- "$(tmux display -p '#{pane_id}')" | cut -d: -f1)
   # fzf exits with 2 on errors, which would close the popup before they can be read
-  target=$(fzf --ansi --delimiter "$TAB" --with-nth 2 --height 100% --layout reverse \
-    --info hidden --prompt '  ' --pointer '▌' --no-scrollbar \
-    --color 'bg+:#3b4252,fg+:#eceff4,hl:#73cef4,hl+:#73cef4,pointer:#73cef4,prompt:#73cef4,border:#4c566a,gutter:-1' \
+  target=$(fzf "${FZF_STYLE[@]}" --with-nth 2 \
     --preview 'tmux capture-pane -ep -t {1}' --preview-window 'down,60%,follow,border-top' \
     --bind "load:pos(${row:-1}),change:first" <<<"$rows") || { [ $? = 2 ] && read -rsn1; return 0; }
   tmux switch-client -t "${target%%"$TAB"*}"
 }
 
+# Titles and typed messages, as <file>:<json>. The rest is most of the size
+records() { # file-or-folder
+  rg --no-config --no-ignore -HN --no-heading --max-depth 2 -g '*.jsonl' \
+    '"type":"(ai-title|custom-title|user)"' "$1" | rg --no-config -v '"type":"tool_result"'
+}
+
+JQ_RECORDS='
+  def record: index(".jsonl:") as $i | (.[$i + 7:] | fromjson?) + {file: .[:$i + 6]};
+  # What was typed, leaving out what Claude Code adds as if it was the user
+  def typed:
+    select(.type == "user" and (.isMeta or .isCompactSummary or .isSidechain | not))
+    | .message.content
+    | if type == "string" then . else map(select(.type == "text").text) | join(" ") end
+    | if startswith("<command-") then
+        capture("<command-name>(?<name>[^<]*)</command-name>\\s*<command-args>(?<args>[^<]+)") | "\(.name) \(.args)"
+      else select(test("^(<(bash-|local-command|task-notification|system-reminder)|\\[Request interrupted|\\s*$)") | not) end
+    | split("\u001b") | join("");'
+
+open_sessions() {
+  local pid id pane tab
+  jq -r '"\(.pid) \(.sessionId) \(.tmux // "" | split(".") | last // "")"' "$SESSIONS_DIR"/*.json 2>/dev/null |
+    while read -r pid id pane; do
+      [ -n "$pane" ] && kill -0 "$pid" 2>/dev/null || continue
+      tab=$(tmux display -p -t "$pane" '#{window_index}' 2>/dev/null)
+      [ -n "$tab" ] && echo "$id $pane $tab"
+    done
+}
+
+# The messages go far to the right, where they can be searched but not seen
+history_list() {
+  records "$PROJECTS_DIR" | jq -Rrn --arg open "$(open_sessions)" --arg home "$HOME" "$JQ_RECORDS"'
+    def grey: "\u001b[38;2;129;138;155m\(.)\u001b[0m";
+    def blue: "\u001b[38;2;115;206;244m\(.)\u001b[0m";
+    def lpad($n): (" " * ($n - length) // "") + .;
+    def line: split("\n") | join(" ") | split("\t") | join(" ") | split("\r") | join(" ");
+    def ago: (now - .) | if . < 60 then "now" elif . < 3600 then "\(. / 60 | floor)m"
+      elif . < 86400 then "\(. / 3600 | floor)h" else "\(. / 86400 | floor)d" end;
+    ($open | split("\n") | map(split(" ") | {key: .[0], value: {pane: .[1], tab: .[2]}}) | from_entries) as $panes
+    | reduce (inputs | record) as $r ({};
+        if $r.type == "custom-title" then .[$r.file].name = $r.customTitle
+        elif $r.type == "ai-title" then .[$r.file].title = $r.aiTitle
+        else
+          # Sessions can only be resumed from the folder where they started
+          .[$r.file].folder //= $r.cwd
+          | reduce ($r | typed) as $text (.; .[$r.file].messages += [$text] | .[$r.file].time = $r.timestamp)
+        end)
+    | to_entries | map(select(.value.messages)) | sort_by(.value.time) | reverse[]
+    | .value as $s | $panes[.key | split("/") | last | rtrimstr(".jsonl")] as $open
+    | [.key, $s.folder, $open.pane // "-",
+        ($open.tab // "" | lpad(2) | blue) + "  "
+        + ($s.time | sub("\\.[0-9]+Z"; "Z") | fromdate | ago | lpad(4) | grey) + "  "
+        + ($s.name // $s.title // $s.messages[0][:80] | line) + "  "
+        + ($s.folder | if startswith($home) then "~" + .[$home | length:] else . end | grey)
+        + " " * 500 + ($s.messages | join(" ") | line)]
+    | join("\t")'
+}
+
+# The ones that match the search, or else all of them
+messages() { # file search
+  records "$1" | jq -Rrn --arg search "$2" "$JQ_RECORDS"'
+    ($search | ascii_downcase | split(" ") | map(select(. != ""))) as $words
+    | [inputs | record | typed]
+    | map(select(ascii_downcase as $text | any($words[]; . as $word | $text | contains($word)))) as $found
+    | (if $found == [] then . else $found end)[]
+    | "\u001b[38;2;115;206;244m❯\u001b[0m \(.)\n"'
+}
+
+resume() {
+  local row file folder pane id
+  # Version managers pick the version of jq from the current folder
+  cd "$HOME" || return
+  row=$(history_list | fzf "${FZF_STYLE[@]}" --with-nth 4 --exact --no-sort --no-hscroll --ellipsis '' \
+    --bind change:first --preview "'$0' messages {1} {q}" \
+    --preview-window 'down,50%,wrap,follow,border-top') || { [ $? = 2 ] && read -rsn1; return 0; }
+  IFS=$TAB read -r file folder pane _ <<<"$row"
+  id=$(basename "$file" .jsonl)
+  if [ "$pane" != - ]; then
+    tmux switch-client -t "$pane"
+  elif [ -d "$folder" ]; then
+    # With job control Claude is the foreground process, which is how the tabs
+    # recognize it. The shell stays open after Claude, like in any other tab
+    tmux new-window -c "$folder" "exec zsh -imc 'claude --resume $id; exec zsh'"
+  else
+    tmux display-message "Can't resume it, the folder is gone: $folder"
+  fi
+}
+
 case "$1" in
-  hook | seen | sync | next | pick | list) "$@" ;;
-  *) echo "usage: ${0##*/} hook|seen|sync|next|pick" >&2; exit 2 ;;
+  hook | seen | sync | next | pick | list | resume | history_list | messages) "$@" ;;
+  *) echo "usage: ${0##*/} hook|seen|sync|next|pick|resume" >&2; exit 2 ;;
 esac
 # A failing hook would show up as an error in Claude
 exit 0

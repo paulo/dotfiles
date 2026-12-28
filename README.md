@@ -37,6 +37,7 @@ The prefix is the backtick. Most bindings also work without it, using Alt:
 | `Alt-H/J/K/L` | Resize the pane |
 | `Alt-n` | Go to the next Claude session that needs me, or else one that finished |
 | `Alt-s` | List every session, with a preview |
+| `Alt-r` | Search past Claude sessions from any folder, by title, folder or what I typed, and resume one in a new tab |
 | `Alt-x` | Close the pane, and the tab if it's the last one |
 | `Alt-q` | Close the tab |
 
